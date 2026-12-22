@@ -1,0 +1,270 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function verifiedEmail() {
+      return signedIn()
+        && request.auth.token.email_verified == true
+        && request.auth.token.email is string;
+    }
+
+    function owner(userId) {
+      return signedIn() && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return signedIn() && request.auth.token.admin == true;
+    }
+
+    function currentEmail() {
+      return request.auth.token.email;
+    }
+
+    function validProfile(userId) {
+      return request.resource.data.keys().hasAll([
+          'uid', 'name', 'email', 'phone', 'createdAt'
+        ])
+        && request.resource.data.keys().hasOnly([
+          'uid', 'name', 'email', 'phone', 'createdAt'
+        ])
+        && request.resource.data.uid == userId
+        && request.resource.data.name is string
+        && request.resource.data.email is string
+        && request.resource.data.phone is string
+        && request.resource.data.createdAt is timestamp;
+    }
+
+    function validDocument(userId) {
+      return request.resource.data.keys().hasAll([
+          'ownerId', 'name', 'category', 'description', 'fileName',
+          'filePath', 'mimeType', 'fileBase64', 'fileSizeBytes',
+          'addedAt', 'important'
+        ])
+        && request.resource.data.keys().hasOnly([
+          'ownerId', 'name', 'category', 'description', 'fileName',
+          'filePath', 'mimeType', 'fileBase64', 'fileSizeBytes',
+          'addedAt', 'important'
+        ])
+        && request.resource.data.ownerId == userId
+        && request.resource.data.name is string
+        && request.resource.data.name.size() > 0
+        && request.resource.data.name.size() <= 150
+        && request.resource.data.category in [
+          'identity', 'property', 'bank', 'insurance', 'investment',
+          'loan', 'vehicle', 'legal', 'other'
+        ]
+        && request.resource.data.description is string
+        && request.resource.data.description.size() <= 2000
+        && request.resource.data.fileName is string
+        && request.resource.data.fileName.size() > 0
+        && request.resource.data.fileName.size() <= 255
+        && request.resource.data.filePath == ''
+        && request.resource.data.mimeType in [
+          'application/pdf', 'image/jpeg', 'image/png'
+        ]
+        && request.resource.data.fileBase64 is string
+        && request.resource.data.fileBase64.size() > 0
+        && request.resource.data.fileBase64.size() <= 850000
+        && request.resource.data.fileSizeBytes is int
+        && request.resource.data.fileSizeBytes > 0
+        && request.resource.data.fileSizeBytes <= 614400
+        && request.resource.data.important is bool
+        && request.resource.data.addedAt == request.time;
+    }
+
+    function validFamilyMember(userId) {
+      return request.resource.data.keys().hasAll([
+          'ownerId', 'name', 'relation', 'phone', 'email', 'nominee',
+          'beneficiary', 'emergencyContact', 'createdAt'
+        ])
+        && request.resource.data.keys().hasOnly([
+          'ownerId', 'name', 'relation', 'phone', 'email', 'nominee',
+          'beneficiary', 'emergencyContact', 'createdAt'
+        ])
+        && request.resource.data.ownerId == userId
+        && request.resource.data.name is string
+        && request.resource.data.name.size() > 0
+        && request.resource.data.name.size() <= 100
+        && request.resource.data.relation in [
+          'spouse', 'son', 'daughter', 'father', 'mother',
+          'brother', 'sister', 'other'
+        ]
+        && request.resource.data.phone is string
+        && request.resource.data.phone.size() >= 10
+        && request.resource.data.phone.size() <= 20
+        && request.resource.data.email is string
+        && request.resource.data.email.size() <= 254
+        && request.resource.data.nominee is bool
+        && request.resource.data.beneficiary is bool
+        && request.resource.data.emergencyContact is bool
+        && request.resource.data.createdAt is timestamp;
+    }
+
+    function validNomineeRequest(userId) {
+      let memberPath =
+        /databases/$(database)/documents/users/$(userId)/familyMembers/$(request.resource.data.nomineeMemberId);
+
+      return verifiedEmail()
+        && request.resource.data.keys().hasAll([
+          'ownerId', 'nomineeMemberId', 'submittedByUid',
+          'submittedByEmail', 'certificateName',
+          'certificateMimeType', 'certificateBase64',
+          'certificateSizeBytes', 'notes', 'status', 'createdAt'
+        ])
+        && request.resource.data.keys().hasOnly([
+          'ownerId', 'nomineeMemberId', 'submittedByUid',
+          'submittedByEmail', 'certificateName',
+          'certificateMimeType', 'certificateBase64',
+          'certificateSizeBytes', 'notes', 'status', 'createdAt'
+        ])
+        && request.resource.data.ownerId == userId
+        && request.resource.data.submittedByUid == request.auth.uid
+        && request.resource.data.submittedByEmail == currentEmail()
+        && request.resource.data.status == 'pending'
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.certificateName is string
+        && request.resource.data.certificateName.size() > 0
+        && request.resource.data.certificateName.size() <= 255
+        && request.resource.data.certificateMimeType in [
+          'application/pdf', 'image/jpeg', 'image/png'
+        ]
+        && request.resource.data.certificateBase64 is string
+        && request.resource.data.certificateBase64.size() > 0
+        && request.resource.data.certificateBase64.size() <= 850000
+        && request.resource.data.certificateSizeBytes is int
+        && request.resource.data.certificateSizeBytes > 0
+        && request.resource.data.certificateSizeBytes <= 614400
+        && request.resource.data.notes is string
+        && request.resource.data.notes.size() <= 1000
+        && exists(memberPath)
+        && get(memberPath).data.ownerId == userId
+        && get(memberPath).data.nominee == true
+        && get(memberPath).data.email == currentEmail();
+    }
+
+    match /users/{userId} {
+      allow get: if owner(userId);
+      allow list: if false;
+
+      allow create: if owner(userId)
+        && validProfile(userId)
+        && request.resource.data.createdAt == request.time;
+
+      allow update: if owner(userId)
+        && validProfile(userId)
+        && request.resource.data.uid == resource.data.uid
+        && request.resource.data.createdAt == resource.data.createdAt;
+
+      allow delete: if false;
+
+      match /documents/{documentId} {
+        function activeVaultGrant() {
+          let grantPath =
+            /databases/$(database)/documents/users/$(userId)/vaultAccess/$(request.auth.uid);
+          return signedIn()
+            && exists(grantPath)
+            && get(grantPath).data.active == true
+            && get(grantPath).data.nomineeUid == request.auth.uid;
+        }
+
+        allow get, list: if owner(userId) || activeVaultGrant();
+        allow create: if owner(userId) && validDocument(userId);
+        allow update: if false;
+        allow delete: if owner(userId);
+      }
+
+      match /familyMembers/{memberId} {
+        allow get, list: if owner(userId)
+          || (verifiedEmail()
+            && resource.data.nominee == true
+            && resource.data.email == currentEmail());
+
+        allow create: if owner(userId)
+          && validFamilyMember(userId)
+          && request.resource.data.createdAt == request.time;
+
+        allow update: if owner(userId)
+          && validFamilyMember(userId)
+          && resource.data.ownerId == userId
+          && request.resource.data.ownerId == resource.data.ownerId
+          && request.resource.data.createdAt == resource.data.createdAt;
+
+        allow delete: if owner(userId)
+          && resource.data.ownerId == userId;
+      }
+
+      match /nomineeSlots/{slotId} {
+        function validSlotData() {
+          let memberPath =
+            /databases/$(database)/documents/users/$(userId)/familyMembers/$(request.resource.data.memberId);
+
+          return request.resource.data.keys().hasAll([
+              'ownerId', 'memberId', 'email', 'createdAt'
+            ])
+            && request.resource.data.keys().hasOnly([
+              'ownerId', 'memberId', 'email', 'createdAt'
+            ])
+            && request.resource.data.ownerId == userId
+            && request.resource.data.memberId is string
+            && request.resource.data.memberId.size() > 0
+            && request.resource.data.email is string
+            && request.resource.data.email.size() <= 254
+            && request.resource.data.createdAt is timestamp
+            && existsAfter(memberPath)
+            && getAfter(memberPath).data.ownerId == userId
+            && getAfter(memberPath).data.nominee == true
+            && getAfter(memberPath).data.email == request.resource.data.email;
+        }
+
+        allow get, list: if owner(userId);
+        allow create: if owner(userId)
+          && slotId in ['slot1', 'slot2']
+          && validSlotData();
+        allow update: if owner(userId)
+          && slotId in ['slot1', 'slot2']
+          && validSlotData();
+        allow delete: if owner(userId)
+          && slotId in ['slot1', 'slot2'];
+      }
+
+      match /deathRequests/{requestId} {
+        allow create: if validNomineeRequest(userId);
+        allow get, list: if owner(userId)
+          || isAdmin()
+          || (verifiedEmail()
+            && resource.data.submittedByUid == request.auth.uid);
+        allow update, delete: if false;
+      }
+
+      // Grants are written only by the trusted Admin SDK Cloud Function.
+      match /vaultAccess/{nomineeUid} {
+        allow get: if signedIn()
+          && (request.auth.uid == userId || request.auth.uid == nomineeUid);
+        allow list: if owner(userId);
+        allow create, update, delete: if false;
+      }
+    }
+
+    match /{path=**}/familyMembers/{memberId} {
+      allow get, list: if verifiedEmail()
+        && resource.data.nominee == true
+        && resource.data.email == currentEmail();
+    }
+
+    match /{path=**}/deathRequests/{requestId} {
+      allow get, list: if isAdmin()
+        || (verifiedEmail()
+          && (resource.data.submittedByUid == request.auth.uid
+            || resource.data.ownerId == request.auth.uid));
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
