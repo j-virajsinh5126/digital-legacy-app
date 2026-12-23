@@ -105,6 +105,51 @@ async function verifyAdmin(req) {
 }
 
 // --------------------------------------------------
+// NORMAL USER AUTHENTICATION
+// --------------------------------------------------
+
+async function verifySignedInUser(req) {
+  const authorization = req.headers.authorization || "";
+
+  if (!authorization.startsWith("Bearer ")) {
+    throw new ApiError(
+      401,
+      "Missing authentication token."
+    );
+  }
+
+  const idToken = authorization.substring(7);
+
+  let decodedToken;
+
+  try {
+    decodedToken = await auth.verifyIdToken(idToken, true);
+  } catch (error) {
+    throw new ApiError(
+      401,
+      "Invalid or expired authentication token."
+    );
+  }
+
+  // Protect administrator accounts.
+  if (decodedToken.admin === true) {
+    throw new ApiError(
+      403,
+      "Administrator accounts cannot be deleted through this option."
+    );
+  }
+
+  if (decodedToken.email_verified !== true) {
+    throw new ApiError(
+      403,
+      "Please verify your email before deleting your account."
+    );
+  }
+
+  return decodedToken;
+}
+
+// --------------------------------------------------
 // REVIEW DEATH VERIFICATION REQUEST
 // --------------------------------------------------
 
@@ -310,6 +355,79 @@ app.post("/review-death-request", async (req, res) => {
         error instanceof ApiError
           ? error.message
           : "An internal server error occurred.",
+    });
+  }
+});
+
+// --------------------------------------------------
+// DELETE OWN ACCOUNT AND ASSOCIATED DATA
+// --------------------------------------------------
+
+app.delete("/delete-account", async (req, res) => {
+  try {
+    // 1. Verify the signed-in user.
+    const user = await verifySignedInUser(req);
+    const uid = user.uid;
+
+    // 2. Disable account to prevent new sign-ins.
+    await auth.updateUser(uid, {
+      disabled: true,
+    });
+
+    // 3. Find nominee grants belonging to this user.
+    const grantSnapshot = await db
+      .collectionGroup("vaultAccess")
+      .where("nomineeUid", "==", uid)
+      .get();
+
+    // 4. Find death requests submitted by this user.
+    const requestSnapshot = await db
+      .collectionGroup("deathRequests")
+      .where("submittedByUid", "==", uid)
+      .get();
+
+    // 5. Remove grants from other users' vaults.
+    for (const document of grantSnapshot.docs) {
+      await db.recursiveDelete(document.ref);
+    }
+
+    // 6. Remove submitted death verification requests.
+    for (const document of requestSnapshot.docs) {
+      await db.recursiveDelete(document.ref);
+    }
+
+    // 7. Delete the user's entire Firestore account tree.
+    const userRef = db
+      .collection("users")
+      .doc(uid);
+
+    await db.recursiveDelete(userRef);
+
+    // 8. Delete Firebase Authentication account.
+    await auth.deleteUser(uid);
+
+    return res.status(200).json({
+      success: true,
+      message: "Account and associated data deleted successfully.",
+    });
+
+  } catch (error) {
+    console.error(
+      "Account deletion error:",
+      error
+    );
+
+    const status =
+      error instanceof ApiError
+        ? error.status
+        : 500;
+
+    return res.status(status).json({
+      success: false,
+      message:
+        error instanceof ApiError
+          ? error.message
+          : "Account deletion could not be completed. Please contact support.",
     });
   }
 });
