@@ -57,22 +57,22 @@ class DefaultFirebaseOptions {
     projectId: 'legacy-86123',
     storageBucket: 'legacy-86123.firebasestorage.app',
   );
-
   static const FirebaseOptions ios = FirebaseOptions(
     apiKey: 'AIzaSyAd30MMJnm2rRlb-SR5aS4Bc2hy6cJdgok',
     appId: '1:904430591769:ios:45a4fe975f6bdc2d8a6f88',
     messagingSenderId: '904430591769',
     projectId: 'legacy-86123',
     storageBucket: 'legacy-86123.firebasestorage.app',
+    iosClientId: '904430591769-lnnvn7jk7oqa3mh0tbrfq2lp859q7bvl.apps.googleusercontent.com',
     iosBundleId: 'com.example.legacy',
   );
-
   static const FirebaseOptions macos = FirebaseOptions(
     apiKey: 'AIzaSyAd30MMJnm2rRlb-SR5aS4Bc2hy6cJdgok',
     appId: '1:904430591769:ios:45a4fe975f6bdc2d8a6f88',
     messagingSenderId: '904430591769',
     projectId: 'legacy-86123',
     storageBucket: 'legacy-86123.firebasestorage.app',
+    iosClientId: '904430591769-lnnvn7jk7oqa3mh0tbrfq2lp859q7bvl.apps.googleusercontent.com',
     iosBundleId: 'com.example.legacy',
   );
 

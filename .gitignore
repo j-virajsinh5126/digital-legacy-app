@@ -79,3 +79,6 @@ admin-api/node_modules/
 # Local diagnostic logs
 crash_log.txt
 flutter_error.log
+
+# Generated APK files
+*.apk

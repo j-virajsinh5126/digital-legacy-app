@@ -1,4 +1,3 @@
-import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
@@ -34,29 +33,38 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
 
   String _friendlyError(Object error) {
     final message = error.toString();
+
     if (message.contains('permission-denied')) {
       return 'Firestore denied access. Check your database security rules.';
     }
+
     if (message.toLowerCase().contains('network')) {
       return 'Check your internet connection and try again.';
     }
-    if (message.contains('sign in'))
+
+    if (message.contains('sign in')) {
       return 'Please sign in to access your Vault.';
+    }
+
     return message.replaceFirst('Exception: ', '');
   }
 
   Future<void> _loadDocuments() async {
     if (!mounted) return;
+
     setState(() {
       _isLoading = true;
       _loadError = null;
     });
+
     try {
       await _repository.loadDocuments(forceRefresh: true);
+
       if (!mounted) return;
       setState(() => _isLoading = false);
     } catch (error) {
       if (!mounted) return;
+
       setState(() {
         _isLoading = false;
         _loadError = _friendlyError(error);
@@ -66,13 +74,17 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
 
   List<VaultDocument> get _filteredDocuments {
     final query = _searchQuery.trim().toLowerCase();
+
     return _repository.documents.where((document) {
       final matchesSearch =
           document.name.toLowerCase().contains(query) ||
           document.fileName.toLowerCase().contains(query) ||
           document.description.toLowerCase().contains(query);
+
       final matchesCategory =
-          _selectedCategory == null || document.category == _selectedCategory;
+          _selectedCategory == null ||
+          document.category == _selectedCategory;
+
       return matchesSearch && matchesCategory;
     }).toList();
   }
@@ -81,8 +93,6 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
   void didChangeDependencies() {
     super.didChangeDependencies();
 
-    // Read the optional category passed from the dashboard.
-    // Re-apply it when the route query parameter changes.
     final categoryName =
         GoRouterState.of(context).uri.queryParameters['category'];
 
@@ -106,16 +116,22 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
     final documents = _filteredDocuments;
+
     return Scaffold(
-      backgroundColor: const Color(0xFFF5F7FF),
+      backgroundColor: theme.scaffoldBackgroundColor,
       appBar: AppBar(
         title: Text(
           _selectedCategory?.label ?? 'Vault Items',
-          style: const TextStyle(fontWeight: FontWeight.w800),
+          style: theme.textTheme.titleLarge?.copyWith(
+            fontWeight: FontWeight.w800,
+          ),
         ),
-        backgroundColor: Colors.white,
-        foregroundColor: Colors.black,
+        backgroundColor: theme.scaffoldBackgroundColor,
+        foregroundColor: colors.onSurface,
+        surfaceTintColor: Colors.transparent,
         elevation: 0,
         actions: [
           IconButton(
@@ -126,9 +142,8 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
         ],
       ),
       floatingActionButton: FloatingActionButton.extended(
-        onPressed: _isLoading || _loadError != null
-            ? null
-            : _showAddDocumentSheet,
+        onPressed:
+            _isLoading || _loadError != null ? null : _showAddDocumentSheet,
         icon: const Icon(Icons.add_rounded),
         label: const Text('Add Document'),
       ),
@@ -138,15 +153,32 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
             child: TextField(
-              onChanged: (value) => setState(() => _searchQuery = value),
+              onChanged: (value) {
+                setState(() => _searchQuery = value);
+              },
               decoration: InputDecoration(
                 hintText: 'Search documents and categories...',
                 prefixIcon: const Icon(Icons.search_rounded),
                 filled: true,
-                fillColor: Colors.white,
+                fillColor: colors.surface,
                 border: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(18),
-                  borderSide: const BorderSide(color: Color(0xFFD8E6FF)),
+                  borderSide: BorderSide(
+                    color: colors.outlineVariant,
+                  ),
+                ),
+                enabledBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(18),
+                  borderSide: BorderSide(
+                    color: colors.outlineVariant,
+                  ),
+                ),
+                focusedBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(18),
+                  borderSide: BorderSide(
+                    color: colors.primary,
+                    width: 1.5,
+                  ),
                 ),
               ),
             ),
@@ -166,7 +198,9 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
                   (category) => _categoryChip(
                     category.label,
                     _selectedCategory == category,
-                    () => setState(() => _selectedCategory = category),
+                    () => setState(
+                      () => _selectedCategory = category,
+                    ),
                   ),
                 ),
               ],
@@ -179,65 +213,90 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
     );
   }
 
-  Widget _buildHeader() => Container(
-    width: double.infinity,
-    padding: const EdgeInsets.fromLTRB(20, 20, 20, 22),
-    decoration: const BoxDecoration(
-      gradient: LinearGradient(
-        begin: Alignment.topLeft,
-        end: Alignment.bottomRight,
-        colors: [Color(0xFF1E3A8A), Color(0xFF007AFF), Color(0xFF00C6FF)],
+  Widget _buildHeader() {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.fromLTRB(20, 20, 20, 22),
+      decoration: const BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            Color(0xFF1E3A8A),
+            Color(0xFF007AFF),
+            Color(0xFF00C6FF),
+          ],
+        ),
+        borderRadius: BorderRadius.vertical(
+          bottom: Radius.circular(28),
+        ),
       ),
-      borderRadius: BorderRadius.vertical(bottom: Radius.circular(28)),
-    ),
-    child: const Row(
-      children: [
-        CircleAvatar(
-          radius: 27,
-          backgroundColor: Color(0x33FFFFFF),
-          child: Icon(Icons.lock_rounded, color: Colors.white, size: 27),
-        ),
-        SizedBox(width: 14),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'Your Family Vault',
-                style: TextStyle(
-                  fontSize: 19,
-                  fontWeight: FontWeight.w800,
-                  color: Colors.white,
-                ),
-              ),
-              SizedBox(height: 4),
-              Text(
-                'Keep important family records organized and secure.',
-                style: TextStyle(
-                  color: Color(0xE6FFFFFF),
-                  fontSize: 13,
-                  height: 1.35,
-                ),
-              ),
-            ],
+      child: const Row(
+        children: [
+          CircleAvatar(
+            radius: 27,
+            backgroundColor: Color(0x33FFFFFF),
+            child: Icon(
+              Icons.lock_rounded,
+              color: Colors.white,
+              size: 27,
+            ),
           ),
-        ),
-      ],
-    ),
-  );
+          SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Your Family Vault',
+                  style: TextStyle(
+                    fontSize: 19,
+                    fontWeight: FontWeight.w800,
+                    color: Colors.white,
+                  ),
+                ),
+                SizedBox(height: 4),
+                Text(
+                  'Keep important family records organized and secure.',
+                  style: TextStyle(
+                    color: Color(0xE6FFFFFF),
+                    fontSize: 13,
+                    height: 1.35,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 
-  Widget _categoryChip(String label, bool selected, VoidCallback onTap) =>
-      Padding(
-        padding: const EdgeInsets.only(right: 8),
-        child: ChoiceChip(
-          label: Text(label),
-          selected: selected,
-          onSelected: (_) => onTap(),
-        ),
-      );
+  Widget _categoryChip(
+    String label,
+    bool selected,
+    VoidCallback onTap,
+  ) {
+    return Padding(
+      padding: const EdgeInsets.only(right: 8),
+      child: ChoiceChip(
+        label: Text(label),
+        selected: selected,
+        onSelected: (_) => onTap(),
+      ),
+    );
+  }
 
   Widget _buildContent(List<VaultDocument> documents) {
-    if (_isLoading) return const Center(child: CircularProgressIndicator());
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+
+    if (_isLoading) {
+      return const Center(
+        child: CircularProgressIndicator(),
+      );
+    }
+
     if (_loadError != null) {
       return Center(
         child: Padding(
@@ -245,18 +304,25 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const Icon(
+              Icon(
                 Icons.cloud_off_outlined,
                 size: 48,
-                color: Colors.grey,
+                color: colors.onSurfaceVariant,
               ),
               const SizedBox(height: 12),
-              const Text(
+              Text(
                 'Could not load your Vault',
-                style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
+                style: theme.textTheme.titleMedium?.copyWith(
+                  fontSize: 17,
+                  fontWeight: FontWeight.w800,
+                ),
               ),
               const SizedBox(height: 8),
-              Text(_loadError!, textAlign: TextAlign.center),
+              Text(
+                _loadError!,
+                textAlign: TextAlign.center,
+                style: theme.textTheme.bodyMedium,
+              ),
               const SizedBox(height: 16),
               FilledButton.icon(
                 onPressed: _loadDocuments,
@@ -268,16 +334,24 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
         ),
       );
     }
+
     if (documents.isEmpty) {
       return Center(
-        child: Text(
-          _searchQuery.isNotEmpty || _selectedCategory != null
-              ? 'No matching documents'
-              : 'Your Vault is empty. Add important documents.',
-          textAlign: TextAlign.center,
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Text(
+            _searchQuery.isNotEmpty || _selectedCategory != null
+                ? 'No matching documents'
+                : 'Your Vault is empty. Add important documents.',
+            textAlign: TextAlign.center,
+            style: theme.textTheme.bodyMedium?.copyWith(
+              color: colors.onSurfaceVariant,
+            ),
+          ),
         ),
       );
     }
+
     return RefreshIndicator(
       onRefresh: _loadDocuments,
       child: ListView.builder(
@@ -335,34 +409,54 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
   }
 
   Widget _documentCard(VaultDocument document) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
     final color = _categoryColor(document.category);
+
     return Card(
       margin: const EdgeInsets.only(bottom: 12),
       elevation: 0,
-      color: Colors.white,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+      color: colors.surface,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(18),
+        side: BorderSide(color: colors.outlineVariant),
+      ),
       child: ListTile(
         contentPadding: const EdgeInsets.all(14),
         leading: CircleAvatar(
           backgroundColor: color.withValues(alpha: 0.12),
-          child: Icon(_categoryIcon(document.category), color: color),
+          child: Icon(
+            _categoryIcon(document.category),
+            color: color,
+          ),
         ),
         title: Row(
           children: [
             Expanded(
               child: Text(
                 document.name,
-                style: const TextStyle(fontWeight: FontWeight.w800),
+                style: theme.textTheme.titleSmall?.copyWith(
+                  fontWeight: FontWeight.w800,
+                ),
               ),
             ),
             if (document.important)
-              const Icon(Icons.star_rounded, color: Colors.orange, size: 19),
+              const Icon(
+                Icons.star_rounded,
+                color: Colors.orange,
+                size: 19,
+              ),
           ],
         ),
         subtitle: Padding(
           padding: const EdgeInsets.only(top: 5),
           child: Text(
-            '${document.fileName}\n${document.category.label} • ${document.hasCloudContent ? 'Stored in Firestore' : 'Legacy local-path record'}',
+            '${document.fileName}\n'
+            '${document.category.label} • '
+            '${document.hasCloudContent ? 'Stored in Firestore' : 'Legacy local-path record'}',
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: colors.onSurfaceVariant,
+            ),
           ),
         ),
         isThreeLine: true,
@@ -373,9 +467,18 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
             if (value == 'details') _showDetails(document);
           },
           itemBuilder: (_) => const [
-            PopupMenuItem(value: 'open', child: Text('Open document')),
-            PopupMenuItem(value: 'details', child: Text('Details')),
-            PopupMenuItem(value: 'delete', child: Text('Delete')),
+            PopupMenuItem(
+              value: 'open',
+              child: Text('Open document'),
+            ),
+            PopupMenuItem(
+              value: 'details',
+              child: Text('Details'),
+            ),
+            PopupMenuItem(
+              value: 'delete',
+              child: Text('Delete'),
+            ),
           ],
         ),
         onTap: () => _openDocument(document),
@@ -386,12 +489,15 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
   Future<void> _openDocument(VaultDocument document) async {
     if (!document.hasCloudContent) {
       if (!mounted) return;
+
       showDialog<void>(
         context: context,
         builder: (dialogContext) => AlertDialog(
           title: const Text('File not stored in Firestore'),
           content: const Text(
-            'This older record stores only a local file path. Add the original file again to save its contents in Firestore and open it on this device or another device.',
+            'This older record stores only a local file path. '
+            'Add the original file again to save its contents in '
+            'Firestore and open it on this device or another device.',
           ),
           actions: [
             TextButton(
@@ -401,8 +507,10 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
           ],
         ),
       );
+
       return;
     }
+
     await Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (_) => DocumentViewerScreen(document: document),
@@ -411,9 +519,13 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
   }
 
   void _showDetails(VaultDocument document) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+
     showModalBottomSheet<void>(
       context: context,
       showDragHandle: true,
+      backgroundColor: colors.surface,
       builder: (sheetContext) => SafeArea(
         child: Padding(
           padding: const EdgeInsets.all(20),
@@ -423,7 +535,7 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
             children: [
               Text(
                 document.name,
-                style: const TextStyle(
+                style: theme.textTheme.titleLarge?.copyWith(
                   fontSize: 20,
                   fontWeight: FontWeight.w800,
                 ),
@@ -463,21 +575,32 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
     );
   }
 
-  Widget _detail(String label, String value) => Padding(
-    padding: const EdgeInsets.only(bottom: 10),
-    child: Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        SizedBox(
-          width: 100,
-          child: Text(label, style: const TextStyle(color: Colors.black54)),
-        ),
-        Expanded(child: Text(value)),
-      ],
-    ),
-  );
+  Widget _detail(String label, String value) {
+    final colors = Theme.of(context).colorScheme;
+
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SizedBox(
+            width: 100,
+            child: Text(
+              label,
+              style: TextStyle(
+                color: colors.onSurfaceVariant,
+              ),
+            ),
+          ),
+          Expanded(child: Text(value)),
+        ],
+      ),
+    );
+  }
 
   Future<void> _confirmDelete(VaultDocument document) async {
+    final colors = Theme.of(context).colorScheme;
+
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
@@ -491,49 +614,69 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
             child: const Text('Cancel'),
           ),
           FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: Colors.red),
+            style: FilledButton.styleFrom(
+              backgroundColor: colors.error,
+              foregroundColor: colors.onError,
+            ),
             onPressed: () => Navigator.pop(dialogContext, true),
             child: const Text('Delete'),
           ),
         ],
       ),
     );
+
     if (confirmed != true || !mounted) return;
+
     try {
       await _repository.removeDocument(document.id);
+
       if (!mounted) return;
+
       setState(() {});
+
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Document deleted from Firestore.')),
+        const SnackBar(
+          content: Text('Document deleted from Firestore.'),
+        ),
       );
     } catch (error) {
       if (!mounted) return;
+
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('Could not delete document: ${_friendlyError(error)}'),
+          content: Text(
+            'Could not delete document: ${_friendlyError(error)}',
+          ),
         ),
       );
     }
   }
 
   Future<void> _showAddDocumentSheet() async {
+    final colors = Theme.of(context).colorScheme;
+
     final saved = await showModalBottomSheet<bool>(
       context: context,
       isScrollControlled: true,
       showDragHandle: true,
-      backgroundColor: Colors.white,
+      backgroundColor: colors.surface,
       builder: (_) => _AddDocumentSheet(
         repository: _repository,
         storageService: _storageService,
         friendlyError: _friendlyError,
       ),
     );
+
     if (saved == true && mounted) {
       await _loadDocuments();
+
       if (!mounted) return;
+
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('Document and file contents saved in Firestore.'),
+          content: Text(
+            'Document and file contents saved in Firestore.',
+          ),
         ),
       );
     }
@@ -558,10 +701,12 @@ class _AddDocumentSheet extends StatefulWidget {
 class _AddDocumentSheetState extends State<_AddDocumentSheet> {
   final _nameController = TextEditingController();
   final _descriptionController = TextEditingController();
+
   DocumentCategory _category = DocumentCategory.other;
   bool _important = false;
   bool _isPicking = false;
   bool _isSaving = false;
+
   PickedVaultFile? _pickedFile;
 
   @override
@@ -573,38 +718,57 @@ class _AddDocumentSheetState extends State<_AddDocumentSheet> {
 
   Future<void> _pickFile() async {
     if (_isPicking || _isSaving) return;
+
     setState(() => _isPicking = true);
+
     try {
       final file = await widget.storageService.pickDocument();
+
       if (!mounted || file == null) return;
+
       setState(() => _pickedFile = file);
     } catch (error) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(widget.friendlyError(error))));
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(widget.friendlyError(error)),
+        ),
+      );
     } finally {
-      if (mounted) setState(() => _isPicking = false);
+      if (mounted) {
+        setState(() => _isPicking = false);
+      }
     }
   }
 
   Future<void> _saveDocument() async {
     if (_isSaving || _isPicking) return;
+
     if (_pickedFile == null) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Please select a file first.')),
+        const SnackBar(
+          content: Text('Please select a file first.'),
+        ),
       );
       return;
     }
+
     final name = _nameController.text.trim();
+
     if (name.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Please enter a document name.')),
+        const SnackBar(
+          content: Text('Please enter a document name.'),
+        ),
       );
       return;
     }
 
     setState(() => _isSaving = true);
+
     final file = _pickedFile!;
+
     final document = VaultDocument(
       id: DateTime.now().microsecondsSinceEpoch.toString(),
       name: name,
@@ -619,12 +783,19 @@ class _AddDocumentSheetState extends State<_AddDocumentSheet> {
     );
 
     try {
-      await widget.repository.addDocument(document, fileBytes: file.bytes);
+      await widget.repository.addDocument(
+        document,
+        fileBytes: file.bytes,
+      );
+
       if (!mounted) return;
+
       Navigator.of(context).pop(true);
     } catch (error) {
       if (!mounted) return;
+
       setState(() => _isSaving = false);
+
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
@@ -637,6 +808,9 @@ class _AddDocumentSheetState extends State<_AddDocumentSheet> {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+
     return SafeArea(
       child: Padding(
         padding: EdgeInsets.fromLTRB(
@@ -649,20 +823,27 @@ class _AddDocumentSheetState extends State<_AddDocumentSheet> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text(
+              Text(
                 'Add Document',
-                style: TextStyle(fontSize: 21, fontWeight: FontWeight.w800),
+                style: theme.textTheme.titleLarge?.copyWith(
+                  fontSize: 21,
+                  fontWeight: FontWeight.w800,
+                ),
               ),
               const SizedBox(height: 6),
-              const Text(
-                'File contents and details will be stored in Firestore. Files must be smaller than 600 KB.',
+              Text(
+                'File contents and details will be stored in Firestore. '
+                'Files must be smaller than 600 KB.',
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: colors.onSurfaceVariant,
+                ),
               ),
               const SizedBox(height: 18),
               Container(
                 width: double.infinity,
                 padding: const EdgeInsets.all(16),
                 decoration: BoxDecoration(
-                  color: const Color(0xFFF5F7FF),
+                  color: colors.surfaceContainerHighest,
                   borderRadius: BorderRadius.circular(16),
                 ),
                 child: Column(
@@ -673,7 +854,7 @@ class _AddDocumentSheetState extends State<_AddDocumentSheet> {
                           : Icons.check_circle_rounded,
                       size: 40,
                       color: _pickedFile == null
-                          ? const Color(0xFF007AFF)
+                          ? colors.primary
                           : Colors.green,
                     ),
                     const SizedBox(height: 10),
@@ -686,15 +867,21 @@ class _AddDocumentSheetState extends State<_AddDocumentSheet> {
                     if (_pickedFile != null)
                       Text(
                         '${(_pickedFile!.sizeBytes / 1024).toStringAsFixed(1)} KB',
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: colors.onSurfaceVariant,
+                        ),
                       ),
                     const SizedBox(height: 12),
                     OutlinedButton.icon(
-                      onPressed: _isPicking || _isSaving ? null : _pickFile,
+                      onPressed:
+                          _isPicking || _isSaving ? null : _pickFile,
                       icon: _isPicking
                           ? const SizedBox(
                               width: 18,
                               height: 18,
-                              child: CircularProgressIndicator(strokeWidth: 2),
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                              ),
                             )
                           : const Icon(Icons.folder_open_rounded),
                       label: Text(
@@ -702,9 +889,12 @@ class _AddDocumentSheetState extends State<_AddDocumentSheet> {
                       ),
                     ),
                     const SizedBox(height: 4),
-                    const Text(
+                    Text(
                       'Supported: PDF, JPG, JPEG, PNG',
-                      style: TextStyle(fontSize: 11, color: Colors.black54),
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        fontSize: 11,
+                        color: colors.onSurfaceVariant,
+                      ),
                     ),
                   ],
                 ),
@@ -736,7 +926,9 @@ class _AddDocumentSheetState extends State<_AddDocumentSheet> {
                 onChanged: _isSaving
                     ? null
                     : (value) {
-                        if (value != null) setState(() => _category = value);
+                        if (value != null) {
+                          setState(() => _category = value);
+                        }
                       },
               ),
               const SizedBox(height: 14),
@@ -755,7 +947,9 @@ class _AddDocumentSheetState extends State<_AddDocumentSheet> {
                 value: _important,
                 onChanged: _isSaving
                     ? null
-                    : (value) => setState(() => _important = value ?? false),
+                    : (value) {
+                        setState(() => _important = value ?? false);
+                      },
                 title: const Text('Mark as important'),
                 subtitle: const Text('Highlight this document'),
                 controlAffinity: ListTileControlAffinity.leading,
@@ -765,12 +959,15 @@ class _AddDocumentSheetState extends State<_AddDocumentSheet> {
                 width: double.infinity,
                 height: 50,
                 child: FilledButton(
-                  onPressed: _isSaving || _isPicking ? null : _saveDocument,
+                  onPressed:
+                      _isSaving || _isPicking ? null : _saveDocument,
                   child: _isSaving
                       ? const SizedBox(
                           width: 22,
                           height: 22,
-                          child: CircularProgressIndicator(strokeWidth: 2),
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                          ),
                         )
                       : const Text('Save Document'),
                 ),

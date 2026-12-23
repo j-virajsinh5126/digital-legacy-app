@@ -1,7 +1,7 @@
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
-
+import 'package:flutter/services.dart';
 import '../../profile/user_profile_service.dart';
 
 class RegisterScreen extends StatefulWidget {
@@ -178,25 +178,36 @@ class _RegisterScreenState extends State<RegisterScreen> {
                 const SizedBox(height: 16),
 
                 // Phone number
-                TextFormField(
-                  controller: _phoneController,
-                  keyboardType: TextInputType.phone,
-                  decoration: const InputDecoration(
-                    labelText: 'Mobile Number',
-                    prefixIcon: Icon(Icons.phone_outlined),
-                  ),
-                  validator: (value) {
-                    final digits = (value ?? '').trim().replaceAll(
-                      RegExp(r'\D'),
-                      '',
-                    );
 
-                    if (digits.length < 10 || digits.length > 15) {
-                      return 'Enter a valid mobile number';
-                    }
-                    return null;
-                  },
-                ),
+TextFormField(
+  controller: _phoneController,
+  keyboardType: TextInputType.number,
+  maxLength: 10,
+  inputFormatters: [
+    FilteringTextInputFormatter.digitsOnly,
+    LengthLimitingTextInputFormatter(10),
+  ],
+  decoration: const InputDecoration(
+    labelText: 'Mobile Number',
+    hintText: 'Enter exactly 10 digits',
+    prefixIcon: Icon(Icons.phone_outlined),
+    counterText: '',
+  ),
+  validator: (value) {
+    final phone = value?.trim() ?? '';
+
+    if (phone.isEmpty) {
+      return 'Mobile number is required.';
+    }
+
+    if (!RegExp(r'^[0-9]{10}$').hasMatch(phone)) {
+      return 'Mobile number must contain exactly 10 digits.';
+    }
+
+    return null;
+  },
+),
+
                 const SizedBox(height: 16),
 
                 // Email

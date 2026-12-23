@@ -7,12 +7,17 @@
   "client": [
     {
       "client_info": {
-        "mobilesdk_app_id": "1:904430591769:android:251aa9c69af9dc498a6f88",
+        "mobilesdk_app_id": "1:904430591769:android:f6c44f6c05f57dca8a6f88",
         "android_client_info": {
-          "package_name": "com.example.legacy"
+          "package_name": "com.digital.legacy"
         }
       },
-      "oauth_client": [],
+      "oauth_client": [
+        {
+          "client_id": "904430591769-c4mvqpvm9k551bl1vs0b8jjdki9cpbc4.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
       "api_key": [
         {
           "current_key": "AIzaSyDFIXULiUKKQAgAImxl9hNftHqAs9jEHIs"
@@ -20,7 +25,55 @@
       ],
       "services": {
         "appinvite_service": {
-          "other_platform_oauth_client": []
+          "other_platform_oauth_client": [
+            {
+              "client_id": "904430591769-c4mvqpvm9k551bl1vs0b8jjdki9cpbc4.apps.googleusercontent.com",
+              "client_type": 3
+            },
+            {
+              "client_id": "904430591769-lnnvn7jk7oqa3mh0tbrfq2lp859q7bvl.apps.googleusercontent.com",
+              "client_type": 2,
+              "ios_info": {
+                "bundle_id": "com.example.legacy"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:904430591769:android:251aa9c69af9dc498a6f88",
+        "android_client_info": {
+          "package_name": "com.example.legacy"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "904430591769-c4mvqpvm9k551bl1vs0b8jjdki9cpbc4.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDFIXULiUKKQAgAImxl9hNftHqAs9jEHIs"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "904430591769-c4mvqpvm9k551bl1vs0b8jjdki9cpbc4.apps.googleusercontent.com",
+              "client_type": 3
+            },
+            {
+              "client_id": "904430591769-lnnvn7jk7oqa3mh0tbrfq2lp859q7bvl.apps.googleusercontent.com",
+              "client_type": 2,
+              "ios_info": {
+                "bundle_id": "com.example.legacy"
+              }
+            }
+          ]
         }
       }
     }

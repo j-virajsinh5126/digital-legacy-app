@@ -2,7 +2,6 @@
 import 'package:flutter/material.dart';
 
 /// Central visual system for Digital Legacy.
-/// UI-only theme definitions; no application behavior is handled here.
 class AppTheme {
   AppTheme._();
 
@@ -66,9 +65,7 @@ class AppTheme {
       surfaceContainerHighest: Color(0xFFE8EEF9),
     ),
 
-    // ------------------------------------------------
     // TYPOGRAPHY
-    // ------------------------------------------------
 
     textTheme: const TextTheme(
       headlineLarge: TextStyle(
@@ -100,9 +97,7 @@ class AppTheme {
       bodySmall: TextStyle(color: secondaryText),
     ),
 
-    // ------------------------------------------------
     // APP BAR
-    // ------------------------------------------------
 
     appBarTheme: const AppBarTheme(
       centerTitle: false,
@@ -117,9 +112,7 @@ class AppTheme {
       ),
     ),
 
-    // ------------------------------------------------
     // CARDS
-    // ------------------------------------------------
 
     cardTheme: CardThemeData(
       color: Colors.white,
@@ -133,9 +126,7 @@ class AppTheme {
       ),
     ),
 
-    // ------------------------------------------------
     // INPUT FIELDS
-    // ------------------------------------------------
 
     inputDecorationTheme: InputDecorationTheme(
       filled: true,
@@ -179,9 +170,7 @@ class AppTheme {
       ),
     ),
 
-    // ------------------------------------------------
     // ELEVATED BUTTONS
-    // ------------------------------------------------
 
     elevatedButtonTheme: ElevatedButtonThemeData(
       style: ElevatedButton.styleFrom(
@@ -203,9 +192,7 @@ class AppTheme {
       ),
     ),
 
-    // ------------------------------------------------
     // FILLED BUTTONS
-    // ------------------------------------------------
 
     filledButtonTheme: FilledButtonThemeData(
       style: FilledButton.styleFrom(
@@ -227,9 +214,7 @@ class AppTheme {
       ),
     ),
 
-    // ------------------------------------------------
-    // OUTLINED BUTTONS - CANCEL / SECONDARY ACTIONS
-    // ------------------------------------------------
+    // OUTLINED BUTTONS
 
     outlinedButtonTheme: OutlinedButtonThemeData(
       style: OutlinedButton.styleFrom(
@@ -253,9 +238,7 @@ class AppTheme {
       ),
     ),
 
-    // ------------------------------------------------
     // TEXT BUTTONS
-    // ------------------------------------------------
 
     textButtonTheme: TextButtonThemeData(
       style: TextButton.styleFrom(
@@ -273,9 +256,7 @@ class AppTheme {
       ),
     ),
 
-    // ------------------------------------------------
     // DIALOGS
-    // ------------------------------------------------
 
     dialogTheme: DialogThemeData(
       backgroundColor: Colors.white,
@@ -294,9 +275,7 @@ class AppTheme {
       ),
     ),
 
-    // ------------------------------------------------
     // NAVIGATION BAR
-    // ------------------------------------------------
 
     navigationBarTheme: NavigationBarThemeData(
       height: 76,
@@ -329,18 +308,249 @@ class AppTheme {
       }),
     ),
 
-    // ------------------------------------------------
     // DIVIDERS
-    // ------------------------------------------------
 
     dividerTheme: const DividerThemeData(
       color: Color(0xFFE8EEF9),
       thickness: 1,
     ),
 
-    // ------------------------------------------------
     // SNACKBARS
-    // ------------------------------------------------
+
+    snackBarTheme: SnackBarThemeData(
+      behavior: SnackBarBehavior.floating,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+      ),
+    ),
+  );
+
+  // --------------------------------------------------
+  // DARK THEME
+  // --------------------------------------------------
+
+  static ThemeData darkTheme = ThemeData(
+    useMaterial3: true,
+    brightness: Brightness.dark,
+
+    scaffoldBackgroundColor: const Color(0xFF0B1120),
+
+    colorScheme: const ColorScheme(
+      brightness: Brightness.dark,
+      primary: Color(0xFF60A5FA),
+      onPrimary: Color(0xFF071426),
+      secondary: Color(0xFF38BDF8),
+      onSecondary: Color(0xFF071426),
+      error: Color(0xFFF87171),
+      onError: Color(0xFF1F0808),
+      surface: Color(0xFF172033),
+      onSurface: Color(0xFFF1F5F9),
+      outline: Color(0xFF334155),
+      surfaceContainerHighest: Color(0xFF253247),
+    ),
+
+    // TYPOGRAPHY
+
+    textTheme: const TextTheme(
+      headlineLarge: TextStyle(
+        color: Color(0xFFF8FAFC),
+        fontWeight: FontWeight.w800,
+      ),
+      headlineMedium: TextStyle(
+        color: Color(0xFFF8FAFC),
+        fontWeight: FontWeight.w800,
+      ),
+      headlineSmall: TextStyle(
+        color: Color(0xFFF8FAFC),
+        fontWeight: FontWeight.w800,
+      ),
+      titleLarge: TextStyle(
+        color: Color(0xFFF8FAFC),
+        fontWeight: FontWeight.w700,
+      ),
+      titleMedium: TextStyle(
+        color: Color(0xFFF8FAFC),
+        fontWeight: FontWeight.w700,
+      ),
+      titleSmall: TextStyle(
+        color: Color(0xFFF8FAFC),
+        fontWeight: FontWeight.w600,
+      ),
+      bodyLarge: TextStyle(color: Color(0xFFE2E8F0)),
+      bodyMedium: TextStyle(color: Color(0xFFCBD5E1)),
+      bodySmall: TextStyle(color: Color(0xFF94A3B8)),
+    ),
+
+    // APP BAR
+
+    appBarTheme: const AppBarTheme(
+      centerTitle: false,
+      elevation: 0,
+      backgroundColor: Colors.transparent,
+      foregroundColor: Color(0xFFF8FAFC),
+      surfaceTintColor: Colors.transparent,
+      titleTextStyle: TextStyle(
+        color: Color(0xFFF8FAFC),
+        fontSize: 20,
+        fontWeight: FontWeight.w800,
+      ),
+    ),
+
+    // CARDS
+
+    cardTheme: CardThemeData(
+      color: const Color(0xFF172033),
+      elevation: 0,
+      margin: EdgeInsets.zero,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(22),
+        side: const BorderSide(
+          color: Color(0xFF334155),
+        ),
+      ),
+    ),
+
+    // INPUT FIELDS
+
+    inputDecorationTheme: InputDecorationTheme(
+      filled: true,
+      fillColor: const Color(0xFF172033),
+      hintStyle: const TextStyle(
+        color: Color(0xFF94A3B8),
+      ),
+
+      border: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(16),
+        borderSide: const BorderSide(
+          color: Color(0xFF334155),
+        ),
+      ),
+
+      enabledBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(16),
+        borderSide: const BorderSide(
+          color: Color(0xFF334155),
+        ),
+      ),
+
+      focusedBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(16),
+        borderSide: const BorderSide(
+          color: Color(0xFF60A5FA),
+          width: 1.6,
+        ),
+      ),
+    ),
+
+    // ELEVATED BUTTONS
+
+    elevatedButtonTheme: ElevatedButtonThemeData(
+      style: ElevatedButton.styleFrom(
+        foregroundColor: Colors.white,
+        backgroundColor: const Color(0xFF2563EB),
+        minimumSize: const Size(0, 50),
+        elevation: 0,
+        shape: buttonShape,
+      ),
+    ),
+
+    // FILLED BUTTONS
+
+    filledButtonTheme: FilledButtonThemeData(
+      style: FilledButton.styleFrom(
+        foregroundColor: Colors.white,
+        backgroundColor: const Color(0xFF2563EB),
+        minimumSize: const Size(0, 50),
+        elevation: 0,
+        shape: buttonShape,
+      ),
+    ),
+
+    // OUTLINED BUTTONS
+
+    outlinedButtonTheme: OutlinedButtonThemeData(
+      style: OutlinedButton.styleFrom(
+        foregroundColor: const Color(0xFFE2E8F0),
+        side: const BorderSide(
+          color: Color(0xFF475569),
+        ),
+        minimumSize: const Size(0, 50),
+        shape: buttonShape,
+      ),
+    ),
+
+    // TEXT BUTTONS
+
+    textButtonTheme: TextButtonThemeData(
+      style: TextButton.styleFrom(
+        foregroundColor: const Color(0xFF60A5FA),
+        shape: buttonShape,
+      ),
+    ),
+
+    // DIALOGS
+
+    dialogTheme: DialogThemeData(
+      backgroundColor: const Color(0xFF172033),
+      surfaceTintColor: Colors.transparent,
+      shape: dialogShape,
+      titleTextStyle: const TextStyle(
+        color: Color(0xFFF8FAFC),
+        fontSize: 20,
+        fontWeight: FontWeight.w800,
+      ),
+      contentTextStyle: const TextStyle(
+        color: Color(0xFFCBD5E1),
+        fontSize: 14,
+        height: 1.5,
+      ),
+    ),
+
+    // NAVIGATION BAR
+
+    navigationBarTheme: NavigationBarThemeData(
+      height: 76,
+      backgroundColor: const Color(0xFF172033),
+      indicatorColor: const Color(0xFF263D5C),
+      elevation: 8,
+
+      labelTextStyle:
+          WidgetStateProperty.resolveWith((states) {
+        final selected =
+            states.contains(WidgetState.selected);
+
+        return TextStyle(
+          fontSize: 11,
+          fontWeight:
+              selected ? FontWeight.w800 : FontWeight.w500,
+          color: selected
+              ? const Color(0xFF60A5FA)
+              : const Color(0xFF94A3B8),
+        );
+      }),
+
+      iconTheme:
+          WidgetStateProperty.resolveWith((states) {
+        final selected =
+            states.contains(WidgetState.selected);
+
+        return IconThemeData(
+          color: selected
+              ? const Color(0xFF60A5FA)
+              : const Color(0xFF94A3B8),
+          size: 23,
+        );
+      }),
+    ),
+
+    // DIVIDERS
+
+    dividerTheme: const DividerThemeData(
+      color: Color(0xFF334155),
+      thickness: 1,
+    ),
+
+    // SNACKBARS
 
     snackBarTheme: SnackBarThemeData(
       behavior: SnackBarBehavior.floating,

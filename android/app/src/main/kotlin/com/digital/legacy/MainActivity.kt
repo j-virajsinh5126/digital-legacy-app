@@ -1,4 +1,4 @@
-package com.digitallegacy.app
+package com.digital.legacy
 
 import io.flutter.embedding.android.FlutterActivity
 

@@ -1,5 +1,7 @@
+
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../../models/family_member.dart';
 import '../../repositories/family_repository.dart';
@@ -48,8 +50,6 @@ class _FamilyMembersScreenState extends State<FamilyMembersScreen> {
   }
 
   String _friendlyError(Object error) {
-    // Preserve the actual Firebase failure instead of replacing every
-    // unrecognized error with the same generic support message.
     if (error is FirebaseException) {
       switch (error.code) {
         case 'permission-denied':
@@ -123,8 +123,9 @@ class _FamilyMembersScreenState extends State<FamilyMembersScreen> {
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
-      builder: (_) =>
-          _AddFamilyMemberSheet(currentNomineeCount: _repository.nomineeCount),
+      builder: (_) => _AddFamilyMemberSheet(
+        currentNomineeCount: _repository.nomineeCount,
+      ),
     );
 
     if (member == null || !mounted) return;
@@ -174,6 +175,8 @@ class _FamilyMembersScreenState extends State<FamilyMembersScreen> {
   }
 
   Future<void> _removeMember(FamilyMember member) async {
+    final colors = Theme.of(context).colorScheme;
+
     final shouldRemove = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
@@ -187,6 +190,10 @@ class _FamilyMembersScreenState extends State<FamilyMembersScreen> {
             child: const Text('Cancel'),
           ),
           FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: colors.error,
+              foregroundColor: colors.onError,
+            ),
             onPressed: () => Navigator.pop(dialogContext, true),
             child: const Text('Remove'),
           ),
@@ -213,7 +220,10 @@ class _FamilyMembersScreenState extends State<FamilyMembersScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+
     return Scaffold(
+      backgroundColor: theme.scaffoldBackgroundColor,
       appBar: AppBar(
         title: const Text(
           'Family Members',
@@ -237,250 +247,351 @@ class _FamilyMembersScreenState extends State<FamilyMembersScreen> {
       body: _loading
           ? const Center(child: CircularProgressIndicator())
           : _error != null
-          ? _buildErrorState()
-          : Stack(
-              children: [
-                _members.isEmpty
-                    ? _buildEmptyState()
-                    : RefreshIndicator(
-                        onRefresh: () => _loadMembers(forceRefresh: true),
-                        child: ListView(
-                          padding: const EdgeInsets.fromLTRB(16, 10, 16, 100),
-                          children: [
-                            _buildHeader(),
-                            const SizedBox(height: 14),
-                            _nomineeCountCard(),
-                            const SizedBox(height: 18),
-                            ..._members.map(_buildMemberCard),
-                          ],
-                        ),
+              ? _buildErrorState()
+              : Stack(
+                  children: [
+                    _members.isEmpty
+                        ? _buildEmptyState()
+                        : RefreshIndicator(
+                            onRefresh: () =>
+                                _loadMembers(forceRefresh: true),
+                            child: ListView(
+                              padding: const EdgeInsets.fromLTRB(
+                                16,
+                                10,
+                                16,
+                                100,
+                              ),
+                              children: [
+                                _buildHeader(),
+                                const SizedBox(height: 14),
+                                _nomineeCountCard(),
+                                const SizedBox(height: 18),
+                                ..._members.map(_buildMemberCard),
+                              ],
+                            ),
+                          ),
+                    if (_busy)
+                      const Positioned(
+                        top: 0,
+                        left: 0,
+                        right: 0,
+                        child: LinearProgressIndicator(),
                       ),
-                if (_busy)
-                  const Positioned(
-                    top: 0,
-                    left: 0,
-                    right: 0,
-                    child: LinearProgressIndicator(),
-                  ),
-              ],
-            ),
+                  ],
+                ),
     );
   }
 
-  Widget _buildErrorState() => Center(
-    child: Padding(
-      padding: const EdgeInsets.all(28),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
+  Widget _buildErrorState() {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(28),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              Icons.cloud_off_rounded,
+              size: 60,
+              color: colors.onSurfaceVariant,
+            ),
+            const SizedBox(height: 16),
+            Text(
+              'We couldn’t load your family members',
+              textAlign: TextAlign.center,
+              style: theme.textTheme.titleMedium?.copyWith(
+                fontSize: 18,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              _error!,
+              textAlign: TextAlign.center,
+              style: theme.textTheme.bodyMedium?.copyWith(
+                color: colors.onSurfaceVariant,
+              ),
+            ),
+            const SizedBox(height: 18),
+            FilledButton.icon(
+              onPressed: () => _loadMembers(forceRefresh: true),
+              icon: const Icon(Icons.refresh),
+              label: const Text('Try Again'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildHeader() {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+
+    return Container(
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(
+        color: colors.primaryContainer,
+        borderRadius: BorderRadius.circular(18),
+      ),
+      child: Row(
         children: [
-          const Icon(Icons.cloud_off_rounded, size: 60),
-          const SizedBox(height: 16),
-          const Text(
-            'We couldn’t load your family members',
-            textAlign: TextAlign.center,
-            style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
+          Icon(
+            Icons.family_restroom_rounded,
+            size: 30,
+            color: colors.primary,
           ),
-          const SizedBox(height: 8),
-          Text(_error!, textAlign: TextAlign.center),
-          const SizedBox(height: 18),
-          FilledButton.icon(
-            onPressed: () => _loadMembers(forceRefresh: true),
-            icon: const Icon(Icons.refresh),
-            label: const Text('Try Again'),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Your Family',
+                  style: theme.textTheme.titleMedium?.copyWith(
+                    fontSize: 17,
+                    fontWeight: FontWeight.w800,
+                    color: colors.onPrimaryContainer,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  'Keep important family contact information organized in one place.',
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    height: 1.4,
+                    color: colors.onPrimaryContainer,
+                  ),
+                ),
+              ],
+            ),
           ),
         ],
       ),
-    ),
-  );
-
-  Widget _buildHeader() => Container(
-    padding: const EdgeInsets.all(18),
-    decoration: BoxDecoration(
-      color: const Color(0xFFE8EEF9),
-      borderRadius: BorderRadius.circular(18),
-    ),
-    child: const Row(
-      children: [
-        Icon(Icons.family_restroom_rounded, size: 30, color: Color(0xFF007AFF)),
-        SizedBox(width: 14),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'Your Family',
-                style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
-              ),
-              SizedBox(height: 4),
-              Text(
-                'Keep important family contact information organized in one place.',
-                style: TextStyle(fontSize: 12, height: 1.4),
-              ),
-            ],
-          ),
-        ),
-      ],
-    ),
-  );
+    );
+  }
 
   Widget _nomineeCountCard() {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
     final count = _repository.nomineeCount;
 
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
+        color: colors.surface,
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: Colors.indigo.shade100),
+        border: Border.all(color: colors.outlineVariant),
       ),
       child: Row(
         children: [
-          const Icon(Icons.verified_user_outlined, color: Color(0xFF007AFF)),
+          Icon(
+            Icons.verified_user_outlined,
+            color: colors.primary,
+          ),
           const SizedBox(width: 10),
           Expanded(
             child: Text(
               'Nominees selected: $count of 2',
-              style: const TextStyle(fontWeight: FontWeight.w700),
+              style: theme.textTheme.bodyMedium?.copyWith(
+                fontWeight: FontWeight.w700,
+              ),
             ),
           ),
           Text(
             count == 2 ? 'Limit reached' : '${2 - count} slot(s) available',
-            style: TextStyle(color: Colors.grey.shade700, fontSize: 12),
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: colors.onSurfaceVariant,
+            ),
           ),
         ],
       ),
     );
   }
 
-  Widget _buildMemberCard(FamilyMember member) => Container(
-    margin: const EdgeInsets.only(bottom: 12),
-    padding: const EdgeInsets.all(16),
-    decoration: BoxDecoration(
-      color: Theme.of(context).cardColor,
-      borderRadius: BorderRadius.circular(18),
-      border: Border.all(color: Colors.grey.shade300),
-    ),
-    child: Column(
-      children: [
-        Row(
-          children: [
-            CircleAvatar(
-              radius: 25,
-              backgroundColor: const Color(0xFFE8EEF9),
-              child: Text(
-                member.name.isEmpty ? '?' : member.name[0].toUpperCase(),
-                style: const TextStyle(
-                  color: Color(0xFF007AFF),
-                  fontWeight: FontWeight.w800,
-                  fontSize: 18,
+  Widget _buildMemberCard(FamilyMember member) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+
+    return Container(
+      margin: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: colors.surface,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: colors.outlineVariant),
+      ),
+      child: Column(
+        children: [
+          Row(
+            children: [
+              CircleAvatar(
+                radius: 25,
+                backgroundColor: colors.primaryContainer,
+                child: Text(
+                  member.name.isEmpty ? '?' : member.name[0].toUpperCase(),
+                  style: theme.textTheme.titleMedium?.copyWith(
+                    color: colors.onPrimaryContainer,
+                    fontWeight: FontWeight.w800,
+                    fontSize: 18,
+                  ),
                 ),
               ),
-            ),
-            const SizedBox(width: 13),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    member.name,
-                    style: const TextStyle(
-                      fontWeight: FontWeight.w800,
-                      fontSize: 16,
+              const SizedBox(width: 13),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      member.name,
+                      style: theme.textTheme.titleSmall?.copyWith(
+                        fontWeight: FontWeight.w800,
+                        fontSize: 16,
+                      ),
                     ),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    member.relation.label,
-                    style: TextStyle(color: Colors.grey.shade600, fontSize: 13),
-                  ),
+                    const SizedBox(height: 4),
+                    Text(
+                      member.relation.label,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: colors.onSurfaceVariant,
+                        fontSize: 13,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              PopupMenuButton<String>(
+                enabled: !_busy,
+                onSelected: (value) {
+                  if (value == 'edit') {
+                    _openEditMember(member);
+                  } else if (value == 'remove') {
+                    _removeMember(member);
+                  }
+                },
+                itemBuilder: (_) => const [
+                  PopupMenuItem(value: 'edit', child: Text('Edit')),
+                  PopupMenuItem(value: 'remove', child: Text('Remove')),
                 ],
               ),
-            ),
-            PopupMenuButton<String>(
-              enabled: !_busy,
-              onSelected: (value) {
-                if (value == 'edit') {
-                  _openEditMember(member);
-                } else if (value == 'remove') {
-                  _removeMember(member);
-                }
-              },
-              itemBuilder: (_) => const [
-                PopupMenuItem(value: 'edit', child: Text('Edit')),
-                PopupMenuItem(value: 'remove', child: Text('Remove')),
-              ],
-            ),
+            ],
+          ),
+          const SizedBox(height: 16),
+          _detailRow(Icons.phone_outlined, member.phone),
+          if (member.email.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            _detailRow(Icons.email_outlined, member.email),
           ],
-        ),
-        const SizedBox(height: 16),
-        _detailRow(Icons.phone_outlined, member.phone),
-        if (member.email.isNotEmpty) ...[
-          const SizedBox(height: 8),
-          _detailRow(Icons.email_outlined, member.email),
+          const SizedBox(height: 14),
+          Wrap(
+            spacing: 7,
+            runSpacing: 7,
+            children: [
+              if (member.nominee)
+                _tag('Nominee', Icons.assignment_ind_outlined),
+              if (member.beneficiary)
+                _tag('Beneficiary', Icons.account_balance_outlined),
+              if (member.emergencyContact)
+                _tag('Emergency', Icons.emergency_outlined),
+            ],
+          ),
         ],
-        const SizedBox(height: 14),
-        Wrap(
-          spacing: 7,
-          runSpacing: 7,
-          children: [
-            if (member.nominee) _tag('Nominee', Icons.assignment_ind_outlined),
-            if (member.beneficiary)
-              _tag('Beneficiary', Icons.account_balance_outlined),
-            if (member.emergencyContact)
-              _tag('Emergency', Icons.emergency_outlined),
-          ],
-        ),
-      ],
-    ),
-  );
+      ),
+    );
+  }
 
-  Widget _detailRow(IconData icon, String value) => Row(
-    children: [
-      Icon(icon, size: 18, color: Colors.grey.shade600),
-      const SizedBox(width: 9),
-      Expanded(child: Text(value, style: const TextStyle(fontSize: 13))),
-    ],
-  );
+  Widget _detailRow(IconData icon, String value) {
+    final colors = Theme.of(context).colorScheme;
 
-  Widget _tag(String text, IconData icon) => Container(
-    padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
-    decoration: BoxDecoration(
-      color: const Color(0xFFE8EEF9),
-      borderRadius: BorderRadius.circular(9),
-    ),
-    child: Row(
-      mainAxisSize: MainAxisSize.min,
+    return Row(
       children: [
-        Icon(icon, size: 14),
-        const SizedBox(width: 5),
-        Text(
-          text,
-          style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600),
+        Icon(
+          icon,
+          size: 18,
+          color: colors.onSurfaceVariant,
+        ),
+        const SizedBox(width: 9),
+        Expanded(
+          child: Text(
+            value,
+            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                  fontSize: 13,
+                ),
+          ),
         ),
       ],
-    ),
-  );
+    );
+  }
 
-  Widget _buildEmptyState() => ListView(
-    physics: const AlwaysScrollableScrollPhysics(),
-    padding: const EdgeInsets.all(30),
-    children: [
-      _buildHeader(),
-      const SizedBox(height: 70),
-      Icon(Icons.people_outline_rounded, size: 70, color: Colors.grey.shade400),
-      const SizedBox(height: 18),
-      const Text(
-        'No family members yet',
-        textAlign: TextAlign.center,
-        style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800),
+  Widget _tag(String text, IconData icon) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
+      decoration: BoxDecoration(
+        color: colors.secondaryContainer,
+        borderRadius: BorderRadius.circular(9),
       ),
-      const SizedBox(height: 8),
-      Text(
-        'Add family members and choose up to two nominees.',
-        textAlign: TextAlign.center,
-        style: TextStyle(color: Colors.grey.shade600),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(
+            icon,
+            size: 14,
+            color: colors.onSecondaryContainer,
+          ),
+          const SizedBox(width: 5),
+          Text(
+            text,
+            style: theme.textTheme.labelSmall?.copyWith(
+              fontSize: 11,
+              fontWeight: FontWeight.w600,
+              color: colors.onSecondaryContainer,
+            ),
+          ),
+        ],
       ),
-    ],
-  );
+    );
+  }
+
+  Widget _buildEmptyState() {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+
+    return ListView(
+      physics: const AlwaysScrollableScrollPhysics(),
+      padding: const EdgeInsets.all(30),
+      children: [
+        _buildHeader(),
+        const SizedBox(height: 70),
+        Icon(
+          Icons.people_outline_rounded,
+          size: 70,
+          color: colors.onSurfaceVariant,
+        ),
+        const SizedBox(height: 18),
+        Text(
+          'No family members yet',
+          textAlign: TextAlign.center,
+          style: theme.textTheme.titleLarge?.copyWith(
+            fontSize: 20,
+            fontWeight: FontWeight.w800,
+          ),
+        ),
+        const SizedBox(height: 8),
+        Text(
+          'Add family members and choose up to two nominees.',
+          textAlign: TextAlign.center,
+          style: theme.textTheme.bodyMedium?.copyWith(
+            color: colors.onSurfaceVariant,
+          ),
+        ),
+      ],
+    );
+  }
 }
 
 class _AddFamilyMemberSheet extends StatefulWidget {
@@ -493,7 +604,8 @@ class _AddFamilyMemberSheet extends StatefulWidget {
   });
 
   @override
-  State<_AddFamilyMemberSheet> createState() => _AddFamilyMemberSheetState();
+  State<_AddFamilyMemberSheet> createState() =>
+      _AddFamilyMemberSheetState();
 }
 
 class _AddFamilyMemberSheetState extends State<_AddFamilyMemberSheet> {
@@ -567,11 +679,16 @@ class _AddFamilyMemberSheetState extends State<_AddFamilyMemberSheet> {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+
     return Container(
       height: MediaQuery.sizeOf(context).height * 0.88,
       decoration: BoxDecoration(
-        color: Theme.of(context).scaffoldBackgroundColor,
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(26)),
+        color: theme.scaffoldBackgroundColor,
+        borderRadius: const BorderRadius.vertical(
+          top: Radius.circular(26),
+        ),
       ),
       child: SafeArea(
         child: SingleChildScrollView(
@@ -591,7 +708,7 @@ class _AddFamilyMemberSheetState extends State<_AddFamilyMemberSheet> {
                     width: 42,
                     height: 4,
                     decoration: BoxDecoration(
-                      color: Colors.grey.shade400,
+                      color: colors.outlineVariant,
                       borderRadius: BorderRadius.circular(10),
                     ),
                   ),
@@ -599,7 +716,7 @@ class _AddFamilyMemberSheetState extends State<_AddFamilyMemberSheet> {
                 const SizedBox(height: 22),
                 Text(
                   _isEditing ? 'Edit Family Member' : 'Add Family Member',
-                  style: const TextStyle(
+                  style: theme.textTheme.titleLarge?.copyWith(
                     fontSize: 22,
                     fontWeight: FontWeight.w800,
                   ),
@@ -609,7 +726,9 @@ class _AddFamilyMemberSheetState extends State<_AddFamilyMemberSheet> {
                   _isEditing
                       ? 'Update this family member’s information.'
                       : 'You can designate up to two nominees for your vault.',
-                  style: TextStyle(color: Colors.grey.shade600),
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: colors.onSurfaceVariant,
+                  ),
                 ),
                 const SizedBox(height: 24),
                 TextFormField(
@@ -655,19 +774,27 @@ class _AddFamilyMemberSheetState extends State<_AddFamilyMemberSheet> {
                 const SizedBox(height: 14),
                 TextFormField(
                   controller: _phoneController,
-                  keyboardType: TextInputType.phone,
+                  keyboardType: TextInputType.number,
+                  maxLength: 10,
+                  inputFormatters: [
+                    FilteringTextInputFormatter.digitsOnly,
+                    LengthLimitingTextInputFormatter(10),
+                  ],
                   decoration: const InputDecoration(
                     labelText: 'Mobile Number',
+                    hintText: 'Enter exactly 10 digits',
                     prefixIcon: Icon(Icons.phone_outlined),
+                    counterText: '',
                   ),
                   validator: (value) {
-                    final digits = (value ?? '').replaceAll(
-                      RegExp(r'[^0-9]'),
-                      '',
-                    );
+                    final phone = value?.trim() ?? '';
 
-                    if (digits.length < 10 || digits.length > 15) {
-                      return 'Please enter a valid mobile number.';
+                    if (phone.isEmpty) {
+                      return 'Mobile number is required.';
+                    }
+
+                    if (!RegExp(r'^[0-9]{10}$').hasMatch(phone)) {
+                      return 'Mobile number must contain exactly 10 digits.';
                     }
 
                     return null;
@@ -698,23 +825,31 @@ class _AddFamilyMemberSheetState extends State<_AddFamilyMemberSheet> {
                   },
                 ),
                 const SizedBox(height: 22),
-                const Text(
+                Text(
                   'Family Information',
-                  style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
+                  style: theme.textTheme.titleSmall?.copyWith(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w800,
+                  ),
                 ),
                 const SizedBox(height: 8),
                 CheckboxListTile(
                   contentPadding: EdgeInsets.zero,
                   value: _nominee,
                   onChanged: _canSelectNominee || _nominee
-                      ? (value) => setState(() => _nominee = value ?? false)
+                      ? (value) => setState(
+                            () => _nominee = value ?? false,
+                          )
                       : null,
                   title: const Text('Nominee'),
                   subtitle: Text(
                     _canSelectNominee
                         ? 'May submit a death-verification request later.'
                         : 'You have already selected two nominees.',
-                    style: const TextStyle(fontSize: 11),
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      fontSize: 11,
+                      color: colors.onSurfaceVariant,
+                    ),
                   ),
                 ),
                 CheckboxListTile(
@@ -723,20 +858,27 @@ class _AddFamilyMemberSheetState extends State<_AddFamilyMemberSheet> {
                   onChanged: (value) =>
                       setState(() => _beneficiary = value ?? false),
                   title: const Text('Beneficiary'),
-                  subtitle: const Text(
+                  subtitle: Text(
                     'Record this person as a beneficiary.',
-                    style: TextStyle(fontSize: 11),
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      fontSize: 11,
+                      color: colors.onSurfaceVariant,
+                    ),
                   ),
                 ),
                 CheckboxListTile(
                   contentPadding: EdgeInsets.zero,
                   value: _emergencyContact,
-                  onChanged: (value) =>
-                      setState(() => _emergencyContact = value ?? false),
+                  onChanged: (value) => setState(
+                    () => _emergencyContact = value ?? false,
+                  ),
                   title: const Text('Emergency Contact'),
-                  subtitle: const Text(
+                  subtitle: Text(
                     'A person to contact in an emergency.',
-                    style: TextStyle(fontSize: 11),
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      fontSize: 11,
+                      color: colors.onSurfaceVariant,
+                    ),
                   ),
                 ),
                 const SizedBox(height: 18),
@@ -748,7 +890,9 @@ class _AddFamilyMemberSheetState extends State<_AddFamilyMemberSheet> {
                       padding: const EdgeInsets.symmetric(vertical: 14),
                       child: Text(
                         _isEditing ? 'Save Changes' : 'Save Family Member',
-                        style: const TextStyle(fontWeight: FontWeight.w700),
+                        style: const TextStyle(
+                          fontWeight: FontWeight.w700,
+                        ),
                       ),
                     ),
                   ),

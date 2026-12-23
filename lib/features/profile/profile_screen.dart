@@ -1,4 +1,3 @@
-
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
@@ -10,7 +9,8 @@ class ProfileScreen extends StatefulWidget {
   State<ProfileScreen> createState() => _ProfileScreenState();
 }
 
-class _ProfileScreenState extends State<ProfileScreen> {
+class _ProfileScreenState extends State<ProfileScreen>
+    with WidgetsBindingObserver {
   final _formKey = GlobalKey<FormState>();
 
   final _nameController = TextEditingController();
@@ -19,17 +19,15 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
   bool _isLoading = true;
   bool _isSaving = false;
-  bool _isSendingEmailVerification = false;
   bool _isRefreshingEmail = false;
 
   String? _loadError;
-  DateTime? _createdAt;
+  String? _pendingEmail;
 
   User? get _user => FirebaseAuth.instance.currentUser;
 
   DocumentReference<Map<String, dynamic>>? get _profileReference {
     final user = _user;
-
     if (user == null) return null;
 
     return FirebaseFirestore.instance.collection('users').doc(user.uid);
@@ -38,15 +36,25 @@ class _ProfileScreenState extends State<ProfileScreen> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _loadProfile();
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _nameController.dispose();
     _phoneController.dispose();
     _emailController.dispose();
     super.dispose();
+  }
+
+  // Refresh Firebase email when the user returns from the verification link.
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && mounted) {
+      _refreshEmailStatus(silent: true);
+    }
   }
 
   // LOAD PROFILE
@@ -69,7 +77,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
           _loadError = 'Your session has ended. Please sign in again.';
           _isLoading = false;
         });
-
         return;
       }
 
@@ -84,7 +91,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
           _loadError = 'Your session has ended. Please sign in again.';
           _isLoading = false;
         });
-
         return;
       }
 
@@ -100,20 +106,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
       _emailController.text = refreshedUser.email ?? '';
 
-      final createdAt = data?['createdAt'];
-
-      _createdAt = createdAt is Timestamp ? createdAt.toDate() : null;
-
-      // Synchronize Firestore only with the currently verified
-      // Firebase Authentication email.
+      // Keep Firestore synchronized with Firebase Authentication.
       final currentEmail = refreshedUser.email;
 
-      if (currentEmail != null &&
-          data?['email'] != currentEmail) {
-        await reference.set(
-          {'email': currentEmail},
-          SetOptions(merge: true),
-        );
+      if (currentEmail != null && data?['email'] != currentEmail) {
+        await reference.set({'email': currentEmail}, SetOptions(merge: true));
       }
 
       if (!mounted) return;
@@ -134,40 +131,27 @@ class _ProfileScreenState extends State<ProfileScreen> {
     } on FirebaseException catch (e) {
       if (!mounted) return;
 
-      String message;
-
-      if (e.code == 'permission-denied') {
-        message =
-            'We couldn’t access your profile right now. Please try again.';
-      } else if (e.code == 'unavailable' ||
-          e.code == 'network-request-failed') {
-        message =
-            'We couldn’t load your profile. Check your connection and try again.';
-      } else {
-        message = 'We couldn’t load your profile. Please try again.';
-      }
-
       setState(() {
-        _loadError = message;
+        _loadError = e.code == 'permission-denied'
+            ? 'We couldn’t access your profile. Please try again.'
+            : 'We couldn’t load your profile. Check your connection and try again.';
         _isLoading = false;
       });
     } catch (_) {
       if (!mounted) return;
 
       setState(() {
-        _loadError =
-            'Something went wrong while loading your profile. Please try again.';
+        _loadError = 'Something went wrong while loading your profile. Please try again.';
         _isLoading = false;
       });
     }
   }
 
-  // SAVE NAME AND PHONE
+  // SAVE PROFILE AND REQUEST EMAIL VERIFICATION
   Future<void> _saveProfile() async {
     if (_isSaving) return;
 
     final form = _formKey.currentState;
-
     if (form == null || !form.validate()) return;
 
     final user = _user;
@@ -178,74 +162,91 @@ class _ProfileScreenState extends State<ProfileScreen> {
       return;
     }
 
+    final name = _nameController.text.trim();
+    final phone = _phoneController.text.trim();
+    final newEmail = _emailController.text.trim();
+    final currentEmail = user.email ?? '';
+
+    final emailChanged = newEmail.toLowerCase() != currentEmail.toLowerCase();
+
     setState(() => _isSaving = true);
 
     try {
-      final name = _nameController.text.trim();
-      final phone = _phoneController.text.trim();
-
-      final existing = await reference.get();
-
-      if (existing.exists) {
-        await reference.update({
-          'name': name,
-          'phone': phone,
-        });
-      } else {
-        await reference.set({
-          'uid': user.uid,
-          'name': name,
-          'email': user.email ?? '',
-          'phone': phone,
-          'createdAt': FieldValue.serverTimestamp(),
-        });
-      }
+      // Save name and phone independently of email verification.
+      await reference.set({
+        'uid': user.uid,
+        'name': name,
+        'phone': phone,
+        'email': currentEmail,
+      }, SetOptions(merge: true));
 
       await user.updateDisplayName(name);
 
+      if (emailChanged) {
+        try {
+          // Firebase sends a verification link to the NEW email.
+          // The current email remains active until verification succeeds.
+          await user.verifyBeforeUpdateEmail(newEmail);
+
+          _pendingEmail = newEmail;
+
+          if (!mounted) return;
+
+          _showMessage(
+            'Verification link sent to $newEmail. '
+            'Open that email and click the verification link. '
+            'Your current email remains active until verification succeeds.',
+          );
+        } on FirebaseAuthException catch (e) {
+          if (!mounted) return;
+
+          if (e.code == 'email-already-in-use') {
+            _showMessage('This email address is already in use.');
+          } else if (e.code == 'invalid-email') {
+            _showMessage('Please enter a valid email address.');
+          } else if (e.code == 'requires-recent-login') {
+            _showMessage(
+              'For security, Firebase requires you to authenticate again '
+              'before changing your email. Your current email has not changed.',
+            );
+          } else if (e.code == 'network-request-failed') {
+            _showMessage(
+              'Network error. Your profile details were saved, '
+              'but the verification email could not be sent.',
+            );
+          } else {
+            _showMessage(
+              e.message ??
+                  'Unable to send the verification email. Please try again.',
+            );
+          }
+        }
+      } else {
+        if (!mounted) return;
+        _showMessage('Your profile has been saved successfully.');
+      }
+
       if (!mounted) return;
 
-      _showMessage('Your profile has been saved.');
-
-      setState(() {
-        _createdAt ??= DateTime.now();
-      });
+      setState(() {});
     } on FirebaseAuthException catch (e) {
       if (!mounted) return;
 
-      if (e.code == 'user-token-expired' ||
-          e.code == 'user-not-found') {
-        _showMessage(
-          'Your session may have expired. Please sign in again.',
-        );
-      } else {
-        _showMessage(
-          'Your profile details were saved, but we couldn’t update your account display name.',
-        );
-      }
+      _showMessage(
+        e.message ?? 'Unable to update your account. Please try again.',
+      );
     } on FirebaseException catch (e) {
       if (!mounted) return;
 
-      String message;
-
-      if (e.code == 'permission-denied') {
-        message = 'We couldn’t save your changes. Please try again.';
-      } else if (e.code == 'unavailable' ||
-          e.code == 'network-request-failed') {
-        message =
-            'We couldn’t save your changes. Check your connection and try again.';
-      } else {
-        message =
-            'Something went wrong while saving your profile. Please try again.';
-      }
-
-      _showMessage(message);
+      _showMessage(
+        e.code == 'permission-denied'
+            ? 'We couldn’t save your profile. Please check your access and try again.'
+            : 'Unable to save your profile. Please try again.',
+      );
     } catch (_) {
       if (!mounted) return;
 
-      _showMessage(
-        'Something went wrong while saving your profile. Please try again.',
-      );
+      _showMessage('Something went wrong. Please try again.');
     } finally {
       if (mounted) {
         setState(() => _isSaving = false);
@@ -253,167 +254,88 @@ class _ProfileScreenState extends State<ProfileScreen> {
     }
   }
 
-  // SEND EMAIL CHANGE VERIFICATION
-  Future<void> _sendEmailChangeVerification() async {
-    if (_isSendingEmailVerification) return;
-
-    final user = _user;
-    final newEmail = _emailController.text.trim();
-
-    if (user == null) {
-      _showMessage('Please sign in again.');
-      return;
-    }
-
-    if (newEmail.isEmpty ||
-        !RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$')
-            .hasMatch(newEmail)) {
-      _showMessage('Please enter a valid email address.');
-      return;
-    }
-
-    if (newEmail.toLowerCase() == user.email?.toLowerCase()) {
-      _showMessage(
-        'This is already your current email address.',
-      );
-      return;
-    }
-
-    setState(() {
-      _isSendingEmailVerification = true;
-    });
-
-    try {
-      await user.verifyBeforeUpdateEmail(newEmail);
-
-      if (!mounted) return;
-
-      _showMessage(
-        'Verification email sent to $newEmail. '
-        'Open the link to complete the email change.',
-      );
-    } on FirebaseAuthException catch (e) {
-      if (!mounted) return;
-
-      switch (e.code) {
-        case 'email-already-in-use':
-          _showMessage('This email address is already in use.');
-          break;
-
-        case 'invalid-email':
-          _showMessage('Please enter a valid email address.');
-          break;
-
-        case 'requires-recent-login':
-          _showMessage(
-            'For security, please sign out and sign in again before changing your email.',
-          );
-          break;
-
-        case 'network-request-failed':
-          _showMessage(
-            'Network error. Check your internet connection.',
-          );
-          break;
-
-        default:
-          _showMessage(
-            e.message ??
-                'Unable to send verification email. Please try again.',
-          );
-      }
-    } catch (_) {
-      if (!mounted) return;
-
-      _showMessage(
-        'Something went wrong while sending the verification email.',
-      );
-    } finally {
-      if (mounted) {
-        setState(() {
-          _isSendingEmailVerification = false;
-        });
-      }
-    }
-  }
-
-  // REFRESH EMAIL AFTER VERIFICATION
-  Future<void> _refreshEmailStatus() async {
-    if (_isRefreshingEmail) return;
+  // REFRESH EMAIL AFTER USER VERIFIES THE NEW ADDRESS.
+  Future<void> _refreshEmailStatus({bool silent = false}) async {
+    if (_isRefreshingEmail || _isSaving) return;
 
     final user = _user;
     final reference = _profileReference;
 
     if (user == null || reference == null) {
-      _showMessage('Please sign in again.');
+      if (!silent) {
+        _showMessage('Please sign in again.');
+      }
       return;
     }
 
-    setState(() {
-      _isRefreshingEmail = true;
-    });
+    if (mounted) {
+      setState(() => _isRefreshingEmail = true);
+    }
 
     try {
       await user.reload();
 
       final refreshedUser = FirebaseAuth.instance.currentUser;
+      final updatedEmail = refreshedUser?.email;
 
-      if (refreshedUser == null) {
-        if (!mounted) return;
-
-        _showMessage('Please sign in again.');
+      if (refreshedUser == null ||
+          updatedEmail == null ||
+          updatedEmail.isEmpty) {
+        if (!silent && mounted) {
+          _showMessage('Unable to retrieve your current email.');
+        }
         return;
       }
 
-      final updatedEmail = refreshedUser.email;
+      final emailChanged =
+          updatedEmail.toLowerCase() !=
+          (_emailController.text.trim().toLowerCase());
 
-      if (updatedEmail == null || updatedEmail.isEmpty) {
+      // Firebase Authentication is the source of truth.
+      // Update Firestore only after Firebase confirms the email change.
+      if (emailChanged) {
+        await reference.set({'email': updatedEmail}, SetOptions(merge: true));
+
         if (!mounted) return;
 
-        _showMessage('Unable to retrieve your current email.');
-        return;
+        setState(() {
+          _emailController.text = updatedEmail;
+          _pendingEmail = null;
+        });
+
+        _showMessage(
+          'Your new email address has been verified and updated successfully.',
+        );
+      } else {
+        // No change means the new address may still be awaiting verification.
+        // Do not replace the user's pending email entry with the old email.
+        if (!silent && mounted) {
+          _showMessage(
+            'Your new email has not been verified yet. '
+            'Please open the verification link sent to your new email.',
+          );
+        }
       }
-
-      // Save the verified Firebase email to Firestore.
-      await reference.set(
-        {'email': updatedEmail},
-        SetOptions(merge: true),
-      );
-
-      if (!mounted) return;
-
-      setState(() {
-        _emailController.text = updatedEmail;
-      });
-
-      _showMessage(
-        'Your email address has been refreshed successfully.',
-      );
     } on FirebaseAuthException catch (e) {
-      if (!mounted) return;
-
-      _showMessage(
-        e.message ?? 'Unable to refresh your email. Please try again.',
-      );
+      if (!silent && mounted) {
+        _showMessage(
+          e.message ?? 'Unable to refresh your email. Please try again.',
+        );
+      }
     } on FirebaseException catch (e) {
-      if (!mounted) return;
-
-      _showMessage(
-        e.code == 'permission-denied'
-            ? 'Email verified, but Firestore could not be updated. Check your database rules.'
-            : 'Email verified, but your profile could not be synchronized.',
-      );
+      if (mounted) {
+        _showMessage(
+          'Firebase Authentication was refreshed, but Firestore could not '
+          'be synchronized. Please try refreshing again.',
+        );
+      }
     } catch (_) {
-      if (!mounted) return;
-
-      _showMessage(
-        'Something went wrong while refreshing your email.',
-      );
+      if (!silent && mounted) {
+        _showMessage('Unable to refresh your email. Please try again.');
+      }
     } finally {
       if (mounted) {
-        setState(() {
-          _isRefreshingEmail = false;
-        });
+        setState(() => _isRefreshingEmail = false);
       }
     }
   }
@@ -424,18 +346,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
       ..showSnackBar(
-        SnackBar(
-          content: Text(message),
-          behavior: SnackBarBehavior.floating,
-        ),
+        SnackBar(content: Text(message), behavior: SnackBarBehavior.floating),
       );
-  }
-
-  String _formatDate(DateTime date) {
-    final day = date.day.toString().padLeft(2, '0');
-    final month = date.month.toString().padLeft(2, '0');
-
-    return '$day/$month/${date.year}';
   }
 
   @override
@@ -449,7 +361,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
         actions: [
           IconButton(
             tooltip: 'Refresh profile',
-            onPressed: _isLoading || _isSaving ? null : _loadProfile,
+            onPressed: _isLoading || _isSaving || _isRefreshingEmail
+                ? null
+                : _loadProfile,
             icon: const Icon(Icons.refresh_rounded),
           ),
         ],
@@ -457,8 +371,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
       body: _isLoading
           ? const Center(child: CircularProgressIndicator())
           : _loadError != null
-              ? _buildErrorState()
-              : _buildProfileForm(theme, user),
+          ? _buildErrorState()
+          : _buildProfileForm(theme, user),
     );
   }
 
@@ -488,21 +402,19 @@ class _ProfileScreenState extends State<ProfileScreen> {
     final email = user?.email ?? 'No email available';
     final displayName = _nameController.text.trim();
 
-    final initial = displayName.isNotEmpty
-        ? displayName[0].toUpperCase()
-        : 'U';
+    final initial = displayName.isNotEmpty ? displayName[0].toUpperCase() : 'U';
 
     return SafeArea(
       child: ListView(
         padding: const EdgeInsets.all(20),
         children: [
+          // PROFILE HEADER
           Center(
             child: Column(
               children: [
                 CircleAvatar(
                   radius: 46,
-                  backgroundColor:
-                      theme.colorScheme.primaryContainer,
+                  backgroundColor: theme.colorScheme.primaryContainer,
                   child: Text(
                     initial,
                     style: theme.textTheme.headlineLarge?.copyWith(
@@ -550,7 +462,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 TextFormField(
                   controller: _nameController,
                   textCapitalization: TextCapitalization.words,
-                  enabled: !_isSaving,
+                  enabled: !_isSaving && !_isRefreshingEmail,
                   decoration: const InputDecoration(
                     labelText: 'Full Name',
                     prefixIcon: Icon(Icons.person_outline_rounded),
@@ -574,7 +486,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 TextFormField(
                   controller: _phoneController,
                   keyboardType: TextInputType.phone,
-                  enabled: !_isSaving,
+                  enabled: !_isSaving && !_isRefreshingEmail,
                   decoration: const InputDecoration(
                     labelText: 'Mobile Number',
                     prefixIcon: Icon(Icons.phone_outlined),
@@ -582,8 +494,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     border: OutlineInputBorder(),
                   ),
                   validator: (value) {
-                    final digits =
-                        (value ?? '').replaceAll(RegExp(r'\D'), '');
+                    final digits = (value ?? '').replaceAll(RegExp(r'\D'), '');
 
                     if (digits.length < 10 || digits.length > 15) {
                       return 'Please enter a valid mobile number.';
@@ -595,7 +506,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
                 const SizedBox(height: 28),
 
-                // EMAIL CHANGE SECTION
                 Align(
                   alignment: Alignment.centerLeft,
                   child: Text(
@@ -616,15 +526,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   textInputAction: TextInputAction.done,
                   autocorrect: false,
                   enableSuggestions: false,
-                  enabled: !_isSaving &&
-                      !_isSendingEmailVerification &&
-                      !_isRefreshingEmail,
+                  enabled: !_isSaving && !_isRefreshingEmail,
                   decoration: const InputDecoration(
-                    labelText: 'New Email Address',
+                    labelText: 'Email Address',
                     prefixIcon: Icon(Icons.email_outlined),
-                    hintText: 'Enter your new email',
-                    helperText:
-                        'Your login email changes after verification.',
+                    helperText: 'A verification link will be sent when you change your email.',
                     border: OutlineInputBorder(),
                   ),
                   validator: (value) {
@@ -634,9 +540,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       return 'Please enter an email address.';
                     }
 
-                    if (!RegExp(
-                      r'^[^@\s]+@[^@\s]+\.[^@\s]+$',
-                    ).hasMatch(enteredEmail)) {
+                    if (!RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$')
+                        .hasMatch(enteredEmail)) {
                       return 'Please enter a valid email address.';
                     }
 
@@ -644,96 +549,61 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   },
                 ),
 
-                const SizedBox(height: 12),
-
-                SizedBox(
-                  width: double.infinity,
-                  child: OutlinedButton.icon(
-                    onPressed: _isSendingEmailVerification ||
-                            _isRefreshingEmail
-                        ? null
-                        : () {
-                            if (_emailController.text.trim().isEmpty ||
-                                !RegExp(
-                                  r'^[^@\s]+@[^@\s]+\.[^@\s]+$',
-                                ).hasMatch(
-                                  _emailController.text.trim(),
-                                )) {
-                              _showMessage(
-                                'Please enter a valid email address.',
-                              );
-                              return;
-                            }
-
-                            _sendEmailChangeVerification();
-                          },
-                    icon: _isSendingEmailVerification
-                        ? const SizedBox(
-                            width: 18,
-                            height: 18,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2,
-                            ),
-                          )
-                        : const Icon(
-                            Icons.mark_email_read_outlined,
-                          ),
-                    label: Text(
-                      _isSendingEmailVerification
-                          ? 'Sending verification...'
-                          : 'Send Verification Email',
+                if (_pendingEmail != null) ...[
+                  const SizedBox(height: 10),
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: theme.colorScheme.primaryContainer.withValues(
+                        alpha: 0.45,
+                      ),
+                      borderRadius: BorderRadius.circular(12),
                     ),
-                    style: OutlinedButton.styleFrom(
-                      minimumSize: const Size(double.infinity, 50),
+                    child: Text(
+                      'Verification pending for $_pendingEmail. '
+                      'Open the verification email, then return to the app.',
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: theme.colorScheme.onSurface,
+                      ),
                     ),
                   ),
-                ),
-
-                const SizedBox(height: 8),
-
-                SizedBox(
-                  width: double.infinity,
-                  child: TextButton.icon(
-                    onPressed:
-                        _isRefreshingEmail ||
-                                _isSendingEmailVerification
-                            ? null
-                            : _refreshEmailStatus,
+                  const SizedBox(height: 8),
+                  TextButton.icon(
+                    onPressed: _isRefreshingEmail
+                        ? null
+                        : () => _refreshEmailStatus(),
                     icon: _isRefreshingEmail
                         ? const SizedBox(
-                            width: 18,
-                            height: 18,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2,
-                            ),
+                            width: 16,
+                            height: 16,
+                            child: CircularProgressIndicator(strokeWidth: 2),
                           )
                         : const Icon(Icons.refresh_rounded),
                     label: Text(
                       _isRefreshingEmail
-                          ? 'Refreshing email...'
-                          : 'I have verified my new email',
+                          ? 'Checking verification...'
+                          : 'Check verification status',
                     ),
                   ),
-                ),
+                ],
 
-                const SizedBox(height: 24),
+                const SizedBox(height: 28),
 
                 SizedBox(
                   width: double.infinity,
                   child: FilledButton.icon(
-                    onPressed: _isSaving ? null : _saveProfile,
+                    onPressed: _isSaving || _isRefreshingEmail
+                        ? null
+                        : _saveProfile,
                     icon: _isSaving
                         ? const SizedBox(
                             width: 18,
                             height: 18,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2,
-                            ),
+                            child: CircularProgressIndicator(strokeWidth: 2),
                           )
                         : const Icon(Icons.save_outlined),
-                    label: Text(
-                      _isSaving ? 'Saving...' : 'Save Changes',
-                    ),
+                    label: Text(_isSaving ? 'Saving...' : 'Save Changes'),
                     style: FilledButton.styleFrom(
                       minimumSize: const Size(double.infinity, 52),
                     ),
@@ -742,77 +612,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
               ],
             ),
           ),
-
-          const SizedBox(height: 28),
-
-          Card(
-            child: Padding(
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'ACCOUNT INFORMATION',
-                    style: theme.textTheme.labelLarge?.copyWith(
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
-                  const SizedBox(height: 14),
-
-                  _infoRow('Authentication', 'Firebase Auth'),
-
-                  const SizedBox(height: 10),
-
-                  _infoRow(
-                    'Account created',
-                    _createdAt == null
-                        ? 'Not available'
-                        : _formatDate(_createdAt!),
-                  ),
-
-                  const SizedBox(height: 10),
-
-                  _infoRow(
-                    'User ID',
-                    user?.uid ?? 'Not available',
-                  ),
-                ],
-              ),
-            ),
-          ),
-
-          const SizedBox(height: 12),
-
-          Text(
-            'Your User ID identifies your account in Firebase. '
-            'Do not share it publicly.',
-            style: theme.textTheme.bodySmall?.copyWith(
-              color: theme.colorScheme.onSurfaceVariant,
-            ),
-          ),
         ],
       ),
-    );
-  }
-
-  Widget _infoRow(String label, String value) {
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        SizedBox(
-          width: 112,
-          child: Text(
-            label,
-            style: const TextStyle(
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-        ),
-        const SizedBox(width: 10),
-        Expanded(
-          child: SelectableText(value),
-        ),
-      ],
     );
   }
 }
